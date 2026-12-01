@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Pedidos</title>
+        <!-- DataTables Bootstrap 5 CSS -->
+        <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    </head>
+    <script>
+        // Verificar si el usuario ha iniciado sesión
+        const token = localStorage.getItem('token');
+        if (!token) {
+            window.location.href = 'login.html';
+        }
+    </script>
+    <body>
+        <div class="container mt-4 mb-5">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Pedidos</h5>
+                    <div>
+                        <a href="pagina_principal.html" class="btn btn-outline-secondary btn-sm">Volver a Página Principal</a>
+                        <button type="button" class="btn btn-outline-dark btn-sm" onclick="cerrarSesion()">Cerrar Sesión</button>
+                    </div>
+                </div>
+                <div class="card-body">
+
+                    <!-- Formulario: se arma el pedido como un carrito -->
+                    <div id="avisoEdicion"></div>
+                    <!-- Guarda el id_pedido del pedido que se está editando (vacío al crear uno nuevo) -->
+                    <input type="hidden" id="idPedido">
+
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="id_cliente">Cliente</label>
+                            <select class="form-select" id="id_cliente">
+                                <option value="">Selecciona...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="id_producto">Agregar producto</label>
+                            <select class="form-select" id="id_producto">
+                                <option value="">Selecciona...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="cantidad">Cantidad</label>
+                            <input type="number" class="form-control" id="cantidad" value="1" min="1" step="1">
+                        </div>
+                        <div class="col-md-2">
+                            <button type="button" class="btn btn-outline-primary w-100" onclick="agregarProducto()">Agregar</button>
+                        </div>
+                    </div>
+
+                    <!-- Detalle del pedido que se está armando -->
+                    <div class="border rounded p-2 mb-3">
+                        <div class="fw-bold small mb-2">Detalle</div>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Producto</th>
+                                        <th>Cantidad</th>
+                                        <th>Precio</th>
+                                        <th>Subtotal</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="detalleForm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 align-items-end mb-4">
+                        <div class="col-md-3">
+                            <label class="form-label" for="total">Total (vista previa)</label>
+                            <input type="text" class="form-control fw-bold" id="total" readonly>
+                        </div>
+                        <div class="col-md-9 text-md-end">
+                            <button type="button" class="btn btn-primary" id="btnGuardar" onclick="guardarPedido()">Guardar</button>
+                            <button type="button" class="btn btn-secondary" onclick="limpiarFormulario()">Limpiar</button>
+                        </div>
+                    </div>
+
+                    <div id="mensaje"></div>
+                    <div id="miDiv">Cargando...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ventana con el detalle de un pedido guardado -->
+        <div class="modal fade" id="modalDetalle" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="modalTitulo"></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body" id="modalCuerpo"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scripts: jQuery, Bootstrap y DataTables -->
+        <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+        <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+        <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+        <script>
+                const API = 'http://localhost:5000';
+                const ESTATUS = ['Pendiente', 'Pagado', 'Enviado', 'Cancelado'];
+                const COLOR_ESTATUS = {
+                    'Pendiente': 'bg-warning text-dark',
+                    'Pagado': 'bg-success',
+                    'Enviado': 'bg-primary',
+                    'Cancelado': 'bg-danger'
+                };
+
+                let pedidosData = [];   // pedidos de la tabla
+                let productosData = []; // catálogo de productos
+                let carrito = [];       // productos del pedido que se está armando
+                let apartado = {};      // al editar: cantidades que el pedido ya tiene apartadas por producto
+
+                // Escapa caracteres especiales para que un dato con < o > no rompa la tabla
+                function esc(valor) {
+                    if (valor === null || valor === undefined) return '';
+                    return String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                }
+
+                function pesos(n) {
+                    return '$' + Number(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                }
+
+                // timeZone UTC para que la hora se vea igual que en SQL Server (sin desfase por zona horaria)
+                function formatearFecha(fecha) {
+                    return new Date(fecha).toLocaleString('es-MX', { timeZone: 'UTC' });
+                }
+
+                // Muestra un aviso de Bootstrap que desaparece solo
+                function mostrarMensaje(texto, tipo) {
+                    const cont = document.getElementById('mensaje');
+                    cont.innerHTML = `<div class="alert alert-${tipo} py-2" role="alert">${esc(texto)}</div>`;
+                    setTimeout(() => { cont.innerHTML = ''; }, 4000);
+                }
+
+                // GET a la API: devuelve el JSON o lanza un error con el mensaje
+                async function pedir(ruta) {
+                    const res = await fetch(API + ruta);
+                    if (!res.ok) throw new Error(await res.text());
+                    return res.json();
+                }
+
+                // POST / PUT / DELETE a la API: la API responde con texto, no con JSON
+                async function enviar(ruta, metodo, cuerpo) {
+                    const opciones = { method: metodo, headers: { 'Content-Type': 'application/json' } };
+                    if (cuerpo) opciones.body = JSON.stringify(cuerpo);
+                    const res = await fetch(API + ruta, opciones);
+                    return { ok: res.ok, texto: await res.text() };
+                }
+
+                //Listas desplegables del formulario
+                async function cargarClientes() {
+                    try {
+                        const clientes = await pedir('/clientes');
+                        document.getElementById('id_cliente').innerHTML =
+                            '<option value="">Selecciona...</option>' +
+                            clientes.map(c => `<option value="${c.id_cliente}">${esc(c.nombre)} (#${c.id_cliente})</option>`).join('');
+                    } catch (error) {
+                        console.error(error);
+                        alert("⚠️ No se pudieron cargar los clientes");
+                    }
+                }
+
+                async function cargarProductos() {
+                    try {
+                        productosData = await pedir('/productos');
+                        document.getElementById('id_producto').innerHTML =
+                            '<option value="">Selecciona...</option>' +
+                            productosData.map(p => `<option value="${p.id_producto}">${esc(p.nombre)} — ${pesos(p.precio)} (stock ${p.stock})</option>`).join('');
+                    } catch (error) {
+                        console.error(error);
+                        alert("⚠️ No se pudieron cargar los productos");
+                    }
+                }
+
+                // Carrito - Detalle Pedido (detalle del pedido que se está armando)
+
+                // Stock que se puede pedir: el del catálogo más lo que este pedido ya tiene apartado
+                function stockDisponible(id) {
+                    const p = productosData.find(x => x.id_producto === id);
+                    return p ? p.stock + (apartado[id] || 0) : 0;
+                }
+
+                function agregarProducto() {
+                    const id = Number(document.getElementById('id_producto').value);
+                    const cantidad = parseInt(document.getElementById('cantidad').value);
+
+                    if (!id) {
+                        alert("⚠️ Selecciona un producto");
+                        return;
+                    }
+                    if (!Number.isInteger(cantidad) || cantidad < 1) {
+                        alert("⚠️ La cantidad debe ser un número entero mayor a 0");
+                        return;
+                    }
+
+                    const prod = productosData.find(p => p.id_producto === id);
+                    const linea = carrito.find(l => l.id_producto === id);
+                    const nueva = (linea ? linea.cantidad : 0) + cantidad;
+
+                    if (nueva > stockDisponible(id)) {
+                        alert(`⚠️ Stock insuficiente para ${prod.nombre} (disponible: ${stockDisponible(id)})`);
+                        return;
+                    }
+
+                    if (linea) {
+                        linea.cantidad = nueva; // si el producto ya estaba, se suma la cantidad
+                    } else {
+                        carrito.push({ id_producto: id, nombre: prod.nombre, precio: Number(prod.precio), cantidad: cantidad });
+                    }
+
+                    document.getElementById('id_producto').value = '';
+                    document.getElementById('cantidad').value = 1;
+                    pintarCarrito();
+                }
+
+                function quitarProducto(id) {
+                    carrito = carrito.filter(l => l.id_producto !== id);
+                    pintarCarrito();
+                }
+
+                // Dibuja el detalle y recalcula el total (vista previa; el total real lo calcula la base de datos)
+                function pintarCarrito() {
+                    const cuerpo = document.getElementById('detalleForm');
+                    if (carrito.length === 0) {
+                        cuerpo.innerHTML = '<tr><td colspan="5" class="text-muted">Aún no has agregado productos.</td></tr>';
+                    } else {
+                        cuerpo.innerHTML = carrito.map(l => `
+                            <tr>
+                                <td>${esc(l.nombre)}</td>
+                                <td>${l.cantidad}</td>
+                                <td>${pesos(l.precio)}</td>
+                                <td>${pesos(l.precio * l.cantidad)}</td>
+                                <td class="text-end">
+                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="quitarProducto(${l.id_producto})">Quitar</button>
+                                </td>
+                            </tr>`).join('');
+                    }
+                    const total = carrito.reduce((suma, l) => suma + l.precio * l.cantidad, 0);
+                    document.getElementById('total').value = pesos(total);
+                }
+
+                function limpiarFormulario() {
+                    document.getElementById('idPedido').value = '';
+                    document.getElementById('id_cliente').value = '';
+                    document.getElementById('id_producto').value = '';
+                    document.getElementById('cantidad').value = 1;
+                    document.getElementById('avisoEdicion').innerHTML = '';
+                    document.getElementById('btnGuardar').textContent = "Guardar";
+                    carrito = [];
+                    apartado = {};
+                    pintarCarrito();
+                }
+
+                // Crea el pedido o actualiza el que se está editando
+                async function guardarPedido() {
+                    const id_cliente = Number(document.getElementById('id_cliente').value);
+                    if (!id_cliente) {
+                        alert("⚠️ Selecciona un cliente");
+                        return;
+                    }
+                    if (carrito.length === 0) {
+                        alert("⚠️ Agrega al menos un producto");
+                        return;
+                    }
+
+                    // Las claves deben coincidir con las que lee el server_tienda.js
+                    const cuerpo = {
+                        id_cliente: id_cliente,
+                        productos: carrito.map(l => ({ id_producto: l.id_producto, cantidad: l.cantidad }))
+                    };
+                    const id = document.getElementById('idPedido').value;
+
+                    try {
+                        const r = id
+                            ? await enviar(`/pedidos/${id}`, 'PUT', cuerpo)
+                            : await enviar('/pedidos', 'POST', cuerpo);
+                        alert(r.texto);
+
+                        // Si la API rechazó el pedido (por ejemplo, sin stock), el formulario se queda como estaba
+                        if (!r.ok) return;
+
+                        limpiarFormulario();
+                        await cargarProductos(); // el stock cambió
+                        obtenerPedidos();
+                    } catch (error) {
+                        console.error(error);
+                        document.getElementById('miDiv').textContent = "Error al guardar el pedido";
+                    }
+                }
+
+                // Tabla de pedidos
+                function filaPedido(p) {
+                    const opciones = ESTATUS.map(e => `<option value="${e}" ${e === p.estatus ? 'selected' : ''}>${e}</option>`).join('');
+                    const cancelado = p.estatus === 'Cancelado';
+                    const editable = p.estatus === 'Pendiente';
+                    const borrable = editable || cancelado;
+
+                    // data-order y data-search le dicen a DataTables cómo ordenar y buscar columnas que contienen controles
+                    return `
+                    <tr>
+                        <td>${p.id_pedido}</td>
+                        <td>${esc(p.cliente)}</td>
+                        <td data-order="${esc(p.fecha)}">${formatearFecha(p.fecha)}</td>
+                        <td data-order="${p.estatus}" data-search="${p.estatus}">
+                            <select class="form-select form-select-sm" ${cancelado ? 'disabled title="Un pedido cancelado ya no puede cambiar de estatus"' : ''}
+                                    onchange="cambiarEstatus(${p.id_pedido}, this)">${opciones}</select>
+                        </td>
+                        <td data-order="${p.total}">${pesos(p.total)}</td>
+                        <td>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="verDetalle(${p.id_pedido})">Detalle</button>
+                            <button class="btn btn-outline-primary btn-sm" ${editable ? '' : 'disabled title="Solo se pueden editar pedidos Pendientes"'}
+                                    onclick="editar(${p.id_pedido})">Editar</button>
+                            <button class="btn btn-outline-danger btn-sm" ${borrable ? '' : 'disabled title="Solo se pueden eliminar pedidos Pendientes o Cancelados"'}
+                                    onclick="eliminarPedido(${p.id_pedido})">Eliminar</button>
+                        </td>
+                    </tr>`;
+                }
+
+                async function obtenerPedidos() {
+                    try {
+                        pedidosData = await pedir('/pedidos'); // llamado a la API
+
+                        let tabla = `<table class="table table-striped-columns align-middle" id="miTabla">
+                                        <thead>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Cliente</th>
+                                                <th>Fecha</th>
+                                                <th>Estatus</th>
+                                                <th>Total</th>
+                                                <th>Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>${pedidosData.map(filaPedido).join('')}</tbody>
+                                    </table>`;
+
+                        // 1. Inyectar la tabla en el DOM
+                        document.getElementById("miDiv").innerHTML = tabla;
+
+                        // 2. Inicializar DataTables sobre la tabla recién creada
+                        $('#miTabla').DataTable({
+                            order: [[0, 'desc']], // los pedidos más recientes primero
+                            language: {
+                                url: 'https://cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+                            }
+                        });
+                    } catch (error) {
+                        console.error(error);
+                        document.getElementById('miDiv').textContent = "No se pudo conectar con la API. ¿Está corriendo node server_tienda.js?";
+                    }
+                }
+
+                // Cambiar el estatus directamente desde la fila
+                async function cambiarEstatus(id, select) {
+                    const nuevo = select.value;
+                    const p = pedidosData.find(x => x.id_pedido === id);
+                    if (!p || nuevo === p.estatus) return;
+
+                    if (nuevo === 'Cancelado' &&
+                        !confirm(`¿Cancelar el pedido #${id}? Ya no podrá cambiar de estatus y su stock regresará al inventario.`)) {
+                        select.value = p.estatus;
+                        return;
+                    }
+
+                    try {
+                        const r = await enviar(`/pedidos/${id}/estatus`, 'PUT', { estatus: nuevo });
+                        mostrarMensaje(r.texto, r.ok ? 'success' : 'danger');
+                        await cargarProductos(); // al cancelar, el stock regresa
+                        obtenerPedidos();        // se recarga la tabla, también si hubo error, para mostrar el estatus real
+                    } catch (error) {
+                        console.error(error);
+                        mostrarMensaje("No se pudo cambiar el estatus", 'danger');
+                        obtenerPedidos();
+                    }
+                }
+
+                //Ver el detalle de un pedido guardado
+                async function verDetalle(id) {
+                    const p = pedidosData.find(x => x.id_pedido === id);
+                    if (!p) return;
+
+                    try {
+                        const detalle = await pedir(`/pedidos/${id}/detalle`);
+
+                        document.getElementById('modalTitulo').textContent = `Pedido #${id} — ${p.cliente}`;
+
+                        let cuerpo = `<p class="text-muted small mb-3">${formatearFecha(p.fecha)} · <span class="badge ${COLOR_ESTATUS[p.estatus] || 'bg-secondary'}">${esc(p.estatus)}</span></p>`;
+
+                        if (detalle.length === 0) {
+                            cuerpo += '<p class="text-muted">Este pedido no tiene productos.</p>';
+                        } else {
+                            cuerpo += `<div class="table-responsive"><table class="table table-sm align-middle">
+                                         <thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th class="text-end">Subtotal</th></tr></thead>
+                                         <tbody>${detalle.map(d => `
+                                            <tr>
+                                                <td>${esc(d.producto)}</td>
+                                                <td>${d.cantidad}</td>
+                                                <td>${pesos(d.precio_unitario)}</td>
+                                                <td class="text-end">${pesos(d.subtotal)}</td>
+                                            </tr>`).join('')}</tbody>
+                                       </table></div>`;
+                        }
+                        cuerpo += `<div class="text-end fs-5 fw-bold">Total: ${pesos(p.total)}</div>`;
+
+                        document.getElementById('modalCuerpo').innerHTML = cuerpo;
+                        new bootstrap.Modal(document.getElementById('modalDetalle')).show();
+                    } catch (error) {
+                        console.error(error);
+                        alert("⚠️ No se pudo cargar el detalle del pedido");
+                    }
+                }
+
+                //Editar: carga el pedido en el formulario, solo Pendientes
+                async function editar(id) {
+                    const p = pedidosData.find(x => x.id_pedido === id);
+                    if (!p) return;
+                    if (p.estatus !== 'Pendiente') {
+                        alert("⚠️ Solo se pueden editar pedidos Pendientes");
+                        return;
+                    }
+
+                    try {
+                        const detalle = await pedir(`/pedidos/${id}/detalle`);
+                        await cargarProductos(); // stock y precios actualizados
+
+                        apartado = {};
+                        carrito = detalle.map(d => {
+                            apartado[d.id_producto] = d.cantidad; // lo que este pedido ya tiene apartado no cuenta para el stock
+                            const prod = productosData.find(x => x.id_producto === d.id_producto);
+                            return {
+                                id_producto: d.id_producto,
+                                nombre: d.producto,
+                                precio: prod ? Number(prod.precio) : Number(d.precio_unitario),
+                                cantidad: d.cantidad
+                            };
+                        });
+
+                        document.getElementById('idPedido').value = id;
+                        document.getElementById('id_cliente').value = p.id_cliente;
+                        document.getElementById('avisoEdicion').innerHTML =
+                            `<div class="alert alert-info py-2">Editando el pedido #${id}. Al guardar se reemplazan sus productos.</div>`;
+                        document.getElementById('btnGuardar').textContent = "Actualizar";
+
+                        pintarCarrito();
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    } catch (error) {
+                        console.error(error);
+                        alert("⚠️ No se pudo cargar el pedido para editarlo");
+                    }
+                }
+
+                async function eliminarPedido(id) {
+                    if (!confirm(`¿Seguro que deseas eliminar el pedido #${id}?`)) return;
+
+                    try {
+                        const r = await enviar(`/pedidos/${id}`, 'DELETE');
+                        alert(r.texto);
+                        if (!r.ok) return;
+
+                        if (document.getElementById('idPedido').value == id) limpiarFormulario();
+                        await cargarProductos(); // si el pedido estaba Pendiente, su stock regresa
+                        obtenerPedidos();
+                    } catch (error) {
+                        console.error(error);
+                        document.getElementById('miDiv').textContent = "Error al eliminar el dato";
+                    }
+                }
+
+                function cerrarSesion() {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('username');
+                    window.location.href = 'login.html';
+                }
+
+                // Primero se llenan las listas y después la tabla
+                async function iniciar() {
+                    await Promise.all([cargarClientes(), cargarProductos()]);
+                    pintarCarrito();
+                    obtenerPedidos();
+                }
+                iniciar();
+        </script>
+    </body>
+</html>

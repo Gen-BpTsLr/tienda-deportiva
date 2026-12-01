@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tienda Deportiva - Inicio</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <script>
+        // Verificar si el usuario ha iniciado sesión
+        const token = localStorage.getItem('token');
+        if (!token) {
+            window.location.href = 'login.html';
+        }
+    </script>
+    <style>
+        /* Ajustes que Bootstrap no trae por defecto: paleta oscura y detalles propios */
+        body {
+            background-color: #05061a;
+            color: #ffffff;
+        }
+
+        .sidebar {
+            background-color: #0a0c22;
+            border-bottom: 1px solid #1e2140;
+            width: 100%;
+        }
+
+        @media (min-width: 768px) {
+            .sidebar {
+                width: 240px;
+                min-height: 100vh;
+                flex-shrink: 0;
+                border-bottom: 0;
+                border-right: 1px solid #1e2140;
+            }
+        }
+
+        .status-box,
+        .stat-card,
+        .table-card {
+            background-color: #10123a;
+            border: 1px solid #1e2150;
+        }
+
+        .best-card {
+            background-color: #10123a;
+            border: 1px solid #1e2150;
+            border-left: 3px solid #2c2ff0;
+        }
+
+        .menu .nav-link {
+            color: #a9afd6;
+        }
+
+        .menu .nav-link:hover {
+            background-color: #12143a;
+            color: #ffffff;
+        }
+
+        .menu .nav-link.active {
+            background-color: #2c2ff0;
+            color: #ffffff;
+        }
+
+        .table {
+            --bs-table-bg: transparent;
+            --bs-table-color: #ffffff;
+        }
+
+        thead th {
+            color: #7f86b5;
+            border-color: #1e2150;
+            font-size: 12px;
+        }
+
+        tbody td {
+            border-color: #1a1c40;
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            background-color: #2c2ff0;
+        }
+
+        .footer {
+            color: #565c85;
+            border-top: 1px solid #1e2140;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="d-flex flex-column flex-md-row">
+
+        <!-- Barra lateral -->
+        <aside class="sidebar p-3">
+            <div class="d-flex align-items-center mb-4">
+                <div class="bg-primary rounded d-flex align-items-center justify-content-center me-2"
+                    style="width:32px;height:32px;">&#9917;</div>
+                <div>
+                    <div class="fw-bold small">Tienda Deportiva</div>
+                    <div class="text-primary" style="font-size:11px;">PANEL DE CONTROL</div>
+                </div>
+            </div>
+
+            <div class="status-box rounded p-2 mb-4">
+                <div id="estadoApi" class="fw-bold text-secondary" style="font-size:12px;">&#9679; CONECTANDO...</div>
+                <div class="text-white-50" style="font-size:12px;">Servidor de la tienda</div>
+            </div>
+
+            <div class="text-secondary mb-2" style="font-size:11px;">MENÚ</div>
+            <nav class="nav flex-column menu">
+                <a class="nav-link active rounded mb-1" href="pagina_principal.html">&#8962; Inicio</a>
+                <a class="nav-link rounded mb-1" href="productos.html">&#9917; Productos</a>
+                <a class="nav-link rounded mb-1" href="clientes.html">&#9786; Clientes</a>
+                <a class="nav-link rounded mb-1" href="pedidos.html">&#128722; Pedidos</a>
+                <a class="nav-link rounded mb-1" href="grafica_tienda.html">&#128200; Gráfica</a>
+            </nav>
+
+            <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-4" onclick="cerrarSesion()">Cerrar
+                Sesión</button>
+        </aside>
+
+        <!-- Contenido principal -->
+        <main class="flex-fill p-4">
+
+            <header class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="h3 mb-0">Inicio</h1>
+                <div class="d-flex align-items-center">
+                    <span class="me-2 small text-white-50">Hola, <span id="usuario"></span></span>
+                    <div id="inicial"
+                        class="avatar rounded-circle d-flex align-items-center justify-content-center fw-bold"></div>
+                </div>
+            </header>
+
+            <!-- Lo más vendido -->
+            <section class="mb-4">
+                <h2 class="h6 mb-1">LO MÁS VENDIDO</h2>
+                <p class="text-secondary small">En unidades, sin contar pedidos cancelados.</p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="best-card rounded p-3 h-100">
+                            <div class="text-secondary small mb-2">PRODUCTO</div>
+                            <div class="fs-5 fw-bold" id="prodNombre">—</div>
+                            <div class="text-primary small" id="prodUnidades"></div>
+                            <div class="text-secondary small" id="prodDetalle"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="best-card rounded p-3 h-100">
+                            <div class="text-secondary small mb-2">CATEGORÍA</div>
+                            <div class="fs-5 fw-bold" id="catNombre">—</div>
+                            <div class="text-primary small" id="catUnidades"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="best-card rounded p-3 h-100">
+                            <div class="text-secondary small mb-2">MARCA</div>
+                            <div class="fs-5 fw-bold" id="marNombre">—</div>
+                            <div class="text-primary small" id="marUnidades"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Últimos pedidos -->
+            <section class="table-card rounded p-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 mb-0">ÚLTIMOS PEDIDOS</h2>
+                    <a href="pedidos.html" class="text-primary small text-decoration-none">Ver todos &rsaquo;</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-borderless align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>CLIENTE</th>
+                                <th>FECHA</th>
+                                <th>ESTATUS</th>
+                                <th class="text-end">TOTAL</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaPedidos">
+                            <tr>
+                                <td colspan="5" class="text-secondary">Cargando...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <footer class="footer text-center py-3 small">
+        &copy; 2026 Tienda Deportiva
+    </footer>
+
+    <script>
+        const API = 'http://localhost:5000';
+        const COLOR_ESTATUS = {
+            'Pendiente': 'bg-warning text-dark',
+            'Pagado': 'bg-success',
+            'Enviado': 'bg-primary',
+            'Cancelado': 'bg-danger'
+        };
+
+        // Escapa caracteres especiales para que un dato con < o > no rompa la página
+        function esc(valor) {
+            if (valor === null || valor === undefined) return '';
+            return String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function pesos(n) {
+            return '$' + Number(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function textoUnidades(n) {
+            return `${n} ${n === 1 ? 'unidad vendida' : 'unidades vendidas'}`;
+        }
+
+        function poner(id, texto) {
+            document.getElementById(id).textContent = texto;
+        }
+
+        // Pide un dato a la API; si la respuesta no es correcta lanza un error con el mensaje
+        async function pedir(ruta) {
+            const res = await fetch(API + ruta);
+            if (!res.ok) throw new Error(await res.text());
+            return res.json();
+        }
+
+        async function cargarDashboard() {
+            // Las dos peticiones van en paralelo; si una falla, la otra se muestra igual
+            const [pedidos, masVendidos] = await Promise.allSettled([
+                pedir('/pedidos'),
+                pedir('/estadisticas/mas-vendidos')
+            ]);
+
+            // Estado del servidor: conectado si al menos una petición respondió
+            const estado = document.getElementById('estadoApi');
+            if ([pedidos, masVendidos].some(r => r.status === 'fulfilled')) {
+                estado.textContent = '● API CONECTADA';
+                estado.className = 'fw-bold text-success';
+            } else {
+                estado.textContent = '● SIN CONEXIÓN';
+                estado.className = 'fw-bold text-danger';
+                document.getElementById('tablaPedidos').innerHTML =
+                    '<tr><td colspan="5" class="text-warning">No se pudo conectar con la API. ¿Está corriendo node server_tienda.js?</td></tr>';
+                return;
+            }
+
+            // Pedidos: tabla de los más recientes
+            if (pedidos.status === 'fulfilled') {
+                const lista = pedidos.value;
+
+                const filas = lista.slice(0, 5).map(p => `
+                    <tr>
+                        <td>${p.id_pedido}</td>
+                        <td class="fw-bold">${esc(p.cliente)}</td>
+                        <td>${new Date(p.fecha).toLocaleDateString('es-MX', { timeZone: 'UTC' })}</td>
+                        <td><span class="badge ${COLOR_ESTATUS[p.estatus] || 'bg-secondary'}">${esc(p.estatus)}</span></td>
+                        <td class="text-end fw-bold">${pesos(p.total)}</td>
+                    </tr>`).join('');
+                document.getElementById('tablaPedidos').innerHTML =
+                    filas || '<tr><td colspan="5" class="text-secondary">Aún no hay pedidos.</td></tr>';
+            }
+
+            // Lo más vendido: producto, categoría y marca
+            if (masVendidos.status === 'fulfilled') {
+                const d = masVendidos.value;
+                poner('prodNombre', d.producto.nombre);
+                poner('prodUnidades', textoUnidades(d.producto.unidades_vendidas));
+                poner('prodDetalle', `${d.producto.categoria} · ${d.producto.marca}`);
+                poner('catNombre', d.categoria.nombre);
+                poner('catUnidades', textoUnidades(d.categoria.unidades_vendidas));
+                poner('marNombre', d.marca.nombre);
+                poner('marUnidades', textoUnidades(d.marca.unidades_vendidas));
+            } else {
+                poner('prodUnidades', 'Aún no hay ventas registradas');
+            }
+        }
+
+        function cerrarSesion() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            window.location.href = 'login.html';
+        }
+
+        // Nombre y avatar con la inicial del usuario que inició sesión
+        const nombreUsuario = localStorage.getItem('username') || '';
+        poner('usuario', nombreUsuario);
+        poner('inicial', nombreUsuario.charAt(0).toUpperCase());
+
+        cargarDashboard();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
+        crossorigin="anonymous"></script>
+</body>
+
+</html>

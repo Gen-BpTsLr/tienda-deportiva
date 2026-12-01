@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Gráfica de Pedidos</title>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    </head>
+    <script>
+        // Verificar si el usuario ha iniciado sesión
+        const token = localStorage.getItem('token');
+        if (!token) {
+            window.location.href = 'login.html';
+        }
+    </script>
+    <body>
+        <div class="container mt-4">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Clientes con pedidos</h5>
+                    <div>
+                        <a href="pagina_principal.html" class="btn btn-outline-secondary btn-sm">Volver a Página Principal</a>
+                        <button type="button" class="btn btn-outline-dark btn-sm" onclick="cerrarSesion()">Cerrar Sesión</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="estatus">Estatus del pedido</label>
+                            <!-- Al cambiar la opción se vuelve a pedir el dato a la API y se redibuja la gráfica -->
+                            <select class="form-select" id="estatus" onchange="cargarGrafica()">
+                                <option value="">Todos</option>
+                                <option value="Pendiente" selected>Pendiente</option>
+                                <option value="Pagado">Pagado</option>
+                                <option value="Enviado">Enviado</option>
+                                <option value="Cancelado">Cancelado</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="mensaje"></div>
+                    <canvas id="graficaPedidos"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            let grafica = null; // Guarda la gráfica actual para poder destruirla antes de dibujar otra
+
+            function mostrarMensaje(texto, tipo) {
+                document.getElementById('mensaje').innerHTML =
+                    `<div class="alert alert-${tipo}" role="alert">${texto}</div>`;
+            }
+
+            // Cargar gráfica de pedidos por cliente
+            async function cargarGrafica() {
+                const estatus = document.getElementById('estatus').value;
+                document.getElementById('mensaje').innerHTML = '';
+
+                // Chart.js no permite dibujar sobre un canvas que ya tiene una gráfica: hay que destruirla primero
+                if (grafica) {
+                    grafica.destroy();
+                    grafica = null;
+                }
+
+                try {
+                    // Si hay estatus se manda como parámetro (?estatus=Pendiente); si no, se piden todos
+                    const url = 'http://localhost:5000/estadisticas/pedidos' +
+                                (estatus ? `?estatus=${encodeURIComponent(estatus)}` : '');
+                    const res = await fetch(url);
+
+                    if (!res.ok) {
+                        throw new Error(await res.text());
+                    }
+                    const data = await res.json();
+
+                    if (data.length === 0) {
+                        mostrarMensaje('No hay pedidos con ese estatus.', 'info');
+                        return;
+                    }
+
+                    // Separar los valores del data en dos arreglos para pasarlos a Chart.js
+                    // (cliente y total_pedidos son los nombres de columna que devuelve nuestra API)
+                    const clientes = data.map(item => item.cliente);
+                    const cantidad = data.map(item => item.total_pedidos);
+
+                    const ctx = document.getElementById("graficaPedidos").getContext("2d");
+                    grafica = new Chart(ctx, {
+                        type: "bar",
+                        data: {
+                            labels: clientes,
+                            datasets: [{
+                                label: `Pedidos por cliente (${estatus || 'Todos'})`,
+                                data: cantidad,
+                                backgroundColor: "rgba(54, 162, 235, 0.6)",
+                                borderColor: "rgba(54, 162, 235, 1)",
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: { precision: 0 } // solo números enteros en el eje Y
+                                }
+                            }
+                        }
+                    });
+                } catch (error) {
+                    console.error(error);
+                    if (error instanceof TypeError) {
+                        mostrarMensaje('No se pudo conectar con la API. ¿Está corriendo node server_tienda.js?', 'warning');
+                    } else {
+                        mostrarMensaje(error.message, 'danger');
+                    }
+                }
+            }
+
+            function cerrarSesion() {
+                localStorage.removeItem('token');
+                localStorage.removeItem('username');
+                window.location.href = 'login.html';
+            }
+
+            cargarGrafica();
+        </script>
+    </body>
+</html>

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Productos</title>
+    <!-- DataTables Bootstrap 5 CSS -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+</head>
+<script>
+    // Verificar si el usuario ha iniciado sesión
+    const token = localStorage.getItem('token');
+    if (!token) {
+        window.location.href = 'login.html';
+    }
+</script>
+
+<body>
+    <div class="container mt-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Productos</h5>
+                <div>
+                    <a href="pagina_principal.html" class="btn btn-outline-secondary btn-sm">Volver a Página
+                        Principal</a>
+                    <button type="button" class="btn btn-outline-dark btn-sm" onclick="cerrarSesion()">Cerrar
+                        Sesión</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <form class="row g-2 align-items-end mb-4">
+                    <!-- Guarda el id_producto del producto que se está editando (vacío al crear uno nuevo) -->
+                    <input type="hidden" id="idProducto">
+                    <div class="col-md-4">
+                        <label class="form-label" for="nombre">Nombre</label>
+                        <input type="text" class="form-control" id="nombre" placeholder="Nombre">
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label" for="descripcion">Descripción</label>
+                        <input type="text" class="form-control" id="descripcion" placeholder="Descripción (opcional)">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="precio">Precio</label>
+                        <input type="number" class="form-control" id="precio" placeholder="0.00" min="0" step="0.01">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="stock">Stock</label>
+                        <input type="number" class="form-control" id="stock" placeholder="0" min="0" step="1">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="id_categoria">Categoría</label>
+                        <select class="form-select" id="id_categoria">
+                            <option value="">Selecciona...</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="id_marca">Marca</label>
+                        <select class="form-select" id="id_marca">
+                            <option value="">Selecciona...</option>
+                        </select>
+                    </div>
+                    <div class="col-md-9">
+                        <label class="form-label" for="imagen_url">URL de la imagen (opcional)</label>
+                        <input type="text" class="form-control" id="imagen_url" placeholder="https://...">
+                    </div>
+                    <div class="col-md-3">
+                        <button type="button" class="btn btn-primary" id="btnGuardar"
+                            onclick="procesarFormulario()">Guardar</button>
+                        <button type="button" class="btn btn-secondary" onclick="limpiarFormulario()">Limpiar</button>
+                    </div>
+                </form>
+                <div id="miDiv">Cargando...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts: jQuery, Bootstrap y DataTables -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+    <script>
+        let productosData = []; // Guardará los datos globalmente
+
+        // Escapa caracteres especiales para que un dato con < o > no rompa la tabla
+        function esc(valor) {
+            if (valor === null || valor === undefined) return '';
+            return String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        // Llena las listas desplegables con los catálogos de la API
+        async function cargarCatalogos() {
+            try {
+                const [resCat, resMar] = await Promise.all([
+                    fetch('http://localhost:5000/categorias'),
+                    fetch('http://localhost:5000/marcas')
+                ]);
+                const categorias = await resCat.json();
+                const marcas = await resMar.json();
+
+                const selCat = document.getElementById('id_categoria');
+                const selMar = document.getElementById('id_marca');
+
+                categorias.forEach(c => {
+                    selCat.innerHTML += `<option value="${c.id_categoria}">${esc(c.nombre)}</option>`;
+                });
+                marcas.forEach(m => {
+                    selMar.innerHTML += `<option value="${m.id_marca}">${esc(m.nombre)}</option>`;
+                });
+            } catch (error) {
+                console.error(error);
+                alert("⚠️ No se pudieron cargar las categorías y marcas");
+            }
+        }
+
+        async function obtenerProductos() {
+            try {
+                const res = await fetch('http://localhost:5000/productos'); // llamado a la API
+                const data = await res.json(); // respuesta de la API
+                productosData = data;
+
+                let tabla = `<table class="table table-striped-columns" id="miTabla">
+                                        <thead>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Nombre</th>
+                                                <th>Categoría</th>
+                                                <th>Marca</th>
+                                                <th>Precio</th>
+                                                <th>Stock</th>
+                                                <th>Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>`;
+                // Los nombres (id_producto, nombre, categoria, marca...) deben ser IGUALES a las columnas que devuelve la API
+                productosData.forEach(p => {
+                    tabla += `
+                            <tr>
+                                <td>${p.id_producto}</td>
+                                <td>${esc(p.nombre)}</td>
+                                <td>${esc(p.categoria)}</td>
+                                <td>${esc(p.marca)}</td>
+                                <td>$${Number(p.precio).toFixed(2)}</td>
+                                <td>${p.stock}</td>
+                                <td>
+                                    <button class="btn btn-outline-primary btn-sm" onclick="editar(${p.id_producto})">Editar</button>
+                                    <button class="btn btn-outline-danger btn-sm" onclick="eliminarProducto(${p.id_producto})">Eliminar</button>
+                                </td>
+                            </tr>`;
+                });
+                tabla += "</tbody></table>";
+
+                // 1. Inyectar la tabla en el DOM
+                document.getElementById("miDiv").innerHTML = tabla;
+
+                // 2. Inicializar DataTables sobre la tabla recién creada
+                $('#miTabla').DataTable({
+                    language: {
+                        url: 'https://cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+                    }
+                });
+            } catch (error) {
+                console.error(error);
+                document.getElementById('miDiv').textContent = "No se pudo conectar con la API. ¿Está corriendo node server.js?";
+            }
+        }
+
+        function procesarFormulario() {
+            const id = document.getElementById('idProducto').value;
+            if (id) {
+                editarProducto();
+            } else {
+                guardarProducto();
+            }
+        }
+
+        // Lee y valida el formulario. Devuelve el objeto a enviar, o null si hay un error
+        function leerFormulario() {
+            const nombre = document.getElementById('nombre').value.trim();
+            const descripcion = document.getElementById('descripcion').value.trim();
+            const precio = parseFloat(document.getElementById('precio').value);
+            const stock = parseInt(document.getElementById('stock').value) || 0;
+            const imagen_url = document.getElementById('imagen_url').value.trim();
+            const id_categoria = document.getElementById('id_categoria').value;
+            const id_marca = document.getElementById('id_marca').value;
+
+            if (!nombre || isNaN(precio) || !id_categoria || !id_marca) {
+                alert("⚠️ Nombre, precio, categoría y marca son obligatorios");
+                return null;
+            }
+            if (precio < 0 || stock < 0) {
+                alert("⚠️ El precio y el stock no pueden ser negativos");
+                return null;
+            }
+
+            // Las claves deben coincidir con las que lee el server.js (req.body)
+            return {
+                "nombre": nombre,
+                "descripcion": descripcion,
+                "precio": precio,
+                "stock": stock,
+                "imagen_url": imagen_url,
+                "id_categoria": Number(id_categoria),
+                "id_marca": Number(id_marca)
+            };
+        }
+
+        async function guardarProducto() {
+            const producto = leerFormulario();
+            if (!producto) return;
+
+            const myHeaders = new Headers();
+            myHeaders.append("Content-Type", "application/json");
+
+            const requestOptions = {
+                method: "POST",
+                headers: myHeaders,
+                body: JSON.stringify(producto),
+                redirect: "follow"
+            };
+            try {
+                const response = await fetch('http://localhost:5000/productos', requestOptions);
+                const texto = await response.text(); // la API responde con texto, no con JSON
+                alert(texto);
+
+                if (!response.ok) return;
+
+                obtenerProductos();
+                limpiarFormulario();
+            } catch (error) {
+                console.error(error);
+                document.getElementById('miDiv').textContent = "Error al guardar el dato";
+            }
+        }
+
+        function limpiarFormulario() {
+            document.getElementById('idProducto').value = '';
+            document.getElementById('nombre').value = '';
+            document.getElementById('descripcion').value = '';
+            document.getElementById('precio').value = '';
+            document.getElementById('stock').value = '';
+            document.getElementById('imagen_url').value = '';
+            document.getElementById('id_categoria').value = '';
+            document.getElementById('id_marca').value = '';
+            document.getElementById('btnGuardar').textContent = "Guardar";
+        }
+
+        function editar(id) {
+            const p = productosData.find(x => x.id_producto === id);
+            if (!p) return;
+
+            document.getElementById('idProducto').value = p.id_producto;
+            document.getElementById('nombre').value = p.nombre;
+            document.getElementById('descripcion').value = p.descripcion || '';
+            document.getElementById('precio').value = p.precio;
+            document.getElementById('stock').value = p.stock;
+            document.getElementById('imagen_url').value = p.imagen_url || '';
+            document.getElementById('id_categoria').value = p.id_categoria;
+            document.getElementById('id_marca').value = p.id_marca;
+
+            document.getElementById('btnGuardar').textContent = "Actualizar";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function editarProducto() {
+            const id = document.getElementById('idProducto').value;
+            const producto = leerFormulario();
+            if (!producto) return;
+
+            const myHeaders = new Headers();
+            myHeaders.append("Content-Type", "application/json");
+
+            const requestOptions = {
+                method: "PUT",
+                headers: myHeaders,
+                body: JSON.stringify(producto),
+                redirect: "follow"
+            };
+            try {
+                const response = await fetch(`http://localhost:5000/productos/${id}`, requestOptions);
+                const texto = await response.text();
+                alert(texto);
+
+                if (!response.ok) return;
+
+                console.log(`Producto #${id} actualizado exitosamente`);
+                obtenerProductos();
+                limpiarFormulario();
+            } catch (error) {
+                console.error(error);
+                document.getElementById('miDiv').textContent = "Error al actualizar el dato";
+            }
+        }
+
+        async function eliminarProducto(id) {
+            if (confirm(`¿Seguro que deseas eliminar el producto #${id}?`)) {
+                try {
+                    const response = await fetch(`http://localhost:5000/productos/${id}`, { method: 'DELETE' });
+                    const texto = await response.text();
+                    alert(texto);
+
+                    if (!response.ok) return; // por ejemplo, si el producto ya está en un pedido
+
+                    obtenerProductos();
+                } catch (error) {
+                    console.error(error);
+                    document.getElementById('miDiv').textContent = "Error al eliminar el dato";
+                }
+            }
+        }
+
+        function cerrarSesion() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            window.location.href = 'login.html';
+        }
+
+        // Primero se llenan las listas y después la tabla
+        cargarCatalogos().then(obtenerProductos);
+    </script>
+</body>
+
+</html>
